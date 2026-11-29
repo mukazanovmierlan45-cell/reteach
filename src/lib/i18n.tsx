@@ -1,6 +1,7 @@
 // Простая локализация интерфейса: RU / KZ / EN.
-// Текст тем и реплики ИИ в демо пока на русском — их будет переводить бэкенд.
-import { createContext, useContext, useState, type ReactNode } from 'react'
+// Текст тем переводится в src/data/i18n (applyContentLang). Выбранный язык запоминаем в localStorage.
+import { createContext, useCallback, useContext, useState, type ReactNode } from 'react'
+import { applyContentLang } from '@/data/i18n'
 
 export type Lang = 'ru' | 'kz' | 'en'
 
@@ -329,7 +330,7 @@ const dict = {
       login: 'Sign in', register: 'Sign up', name: 'Name', email: 'Email', password: 'Password',
       submitLogin: 'Sign in', submitRegister: 'Create account',
       noAccount: 'No account yet?', haveAccount: 'Already have an account?',
-      logout: 'Log out', cabinet: 'Dashboard', signIn: 'Sign in', hello: 'Hi',
+      logout: 'Log out', cabinet: 'Dashboard', signIn: 'Sign in', hello: 'Hello',
       welcomeTitle: 'Welcome back!', welcomeSub: 'Sign in to teach the AI student and earn points.',
       joinTitle: 'Create an account', joinSub: 'Ten seconds — and the AI student is waiting for your explanations.',
       appSub: 'Pick a topic and a mode — the AI student is ready.',
@@ -474,8 +475,34 @@ const LangCtx = createContext<{ lang: Lang; setLang: (l: Lang) => void; t: Dict 
   t: dict.ru,
 })
 
+const LANG_KEY = 'reteach-lang'
+
+/** Стартовый язык: сохранённый выбор → язык браузера → русский */
+function initialLang(): Lang {
+  try {
+    const saved = localStorage.getItem(LANG_KEY)
+    if (saved === 'ru' || saved === 'kz' || saved === 'en') return saved
+  } catch { /* localStorage недоступен */ }
+  const nav = (typeof navigator !== 'undefined' ? navigator.language : '').toLowerCase()
+  if (nav.startsWith('kk')) return 'kz'
+  if (nav.startsWith('en')) return 'en'
+  return 'ru'
+}
+
 export function LangProvider({ children }: { children: ReactNode }) {
-  const [lang, setLang] = useState<Lang>('ru')
+  const [lang, setLangState] = useState<Lang>(() => {
+    const l = initialLang()
+    applyContentLang(l)
+    document.documentElement.lang = l === 'kz' ? 'kk' : l
+    return l
+  })
+  const setLang = useCallback((l: Lang) => {
+    // Сначала меняем текст тем, потом перерисовываем интерфейс
+    applyContentLang(l)
+    try { localStorage.setItem(LANG_KEY, l) } catch { /* ничего */ }
+    document.documentElement.lang = l === 'kz' ? 'kk' : l
+    setLangState(l)
+  }, [])
   return <LangCtx.Provider value={{ lang, setLang, t: dict[lang] }}>{children}</LangCtx.Provider>
 }
 

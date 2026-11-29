@@ -113,7 +113,7 @@ const kz: OnbText = {
 
 const en: OnbText = {
   boot: ['RETEACH OS v2.6', 'Memory check ............ OK', 'Loading curiosity ....... 100%', 'Searching for a teacher .'],
-  hi: 'Hi! I\'m Retik — a robot who really wants to learn. But I need a teacher. Looks like it\'s you!',
+  hi: 'Hello! I\'m Retik — a robot who really wants to learn. But I need a teacher. Looks like it\'s you!',
   hiSub: 'Answer a few questions and I\'ll build a personal learning plan for you. It takes 2 minutes.',
   start: 'Let\'s go',
   langQ: 'Тілді таңда · Выбери язык · Choose language',

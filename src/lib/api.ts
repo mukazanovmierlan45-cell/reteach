@@ -4,6 +4,7 @@
 
 import type { Emotion } from '@/components/tv/states'
 import { getTopic, type TopicKey } from '@/data/topics'
+import { chatText, fillChat } from '@/data/chatText'
 
 export type GapStatus = 0 | 1 | 2 // 0 — не разобрали, 1 — сомневаюсь, 2 — понял
 
@@ -58,7 +59,7 @@ async function demoTeach(p: Extract<AskPayload, { mode: 'teach' }>): Promise<AIR
 
   // Слишком короткое объяснение — ИИ просит подробнее
   if (p.message.trim().length < 15) {
-    return { text: 'Хм, я не очень понял 😵 Можешь объяснить подробнее, на примере?', emotion: 'confused' }
+    return { text: chatText(p.lang).vague, emotion: 'confused' }
   }
 
   // Ищем подтему по ключевым словам; длинное объяснение сразу даёт «понял»
@@ -86,7 +87,7 @@ async function demoCatch(p: Extract<AskPayload, { mode: 'catch' }>): Promise<AIR
   const T = getTopic(p.topic)
   const s = T.lesson[p.sentenceIndex]
   await wait(150)
-  if (!s.ok) return { text: `Точно, поймал! ${s.why}`, emotion: 'proud', scoreDelta: 10 }
+  if (!s.ok) return { text: fillChat(chatText(p.lang).caught, { x: s.why ?? '' }), emotion: 'proud', scoreDelta: 10 }
   // Ученик ошибся — подсказка, но не ответ
-  return { text: `Это предложение верное 😉 ${T.hint}`, emotion: 'wink' }
+  return { text: fillChat(chatText(p.lang).correctSentence, { x: T.hint }), emotion: 'wink' }
 }

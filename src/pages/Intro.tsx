@@ -47,7 +47,7 @@ export default function Intro() {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black">
       <video
         ref={video}
-        src="/intro.mp4"
+        src={lang === 'ru' ? '/intro.mp4' : `/intro-${lang}.mp4`}
         playsInline
         preload="auto"
         className="h-full w-full object-contain"

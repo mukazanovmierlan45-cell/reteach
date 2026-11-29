@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Emotion } from '@/components/tv/states'
 import { getTopic, type TopicKey } from '@/data/topics'
+import { chatText, fillChat } from '@/data/chatText'
 import { askAI, type GapStatus } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { useLang } from '@/lib/i18n'
@@ -36,6 +37,10 @@ export function useReTeach(topic: TopicKey) {
   const nextId = useRef(0)
   const id = () => ++nextId.current
   const T = getTopic(topic)
+  const L = chatText(lang)
+  // Язык для greeting() внутри restart (useCallback без зависимостей)
+  const langRef = useRef(lang)
+  langRef.current = lang
 
   const [mode, setModeState] = useState<Mode>('teach')
   const [score, setScore] = useState(0)
@@ -43,7 +48,7 @@ export function useReTeach(topic: TopicKey) {
   const [busy, setBusy] = useState(false)
   const [turn, setTurn] = useState(0) // номер вопроса ИИ
   const [gaps, setGaps] = useState<GapStatus[]>(() => T.gaps.map(() => 0 as GapStatus))
-  const [messages, setMessages] = useState<Msg[]>(() => greeting(topic, 'teach', id))
+  const [messages, setMessages] = useState<Msg[]>(() => greeting(topic, 'teach', id, lang))
   // Счётчик праздников: компонент запускает конфетти, когда он меняется
   const [celebrate, setCelebrate] = useState(0)
   const right = useRef(0) // сколько верных ответов в текущем квизе
@@ -56,16 +61,16 @@ export function useReTeach(topic: TopicKey) {
     right.current = 0
     setGaps(getTopic(t).gaps.map(() => 0 as GapStatus))
     setEmotion(m === 'teach' ? 'neutral' : m === 'catch' ? 'wink' : 'listening')
-    setMessages(greeting(t, m, id))
+    setMessages(greeting(t, m, id, langRef.current))
   }, [])
 
-  // Новая тема — урок с первого шага
+  // Новая тема или новый язык — урок с первого шага
   const first = useRef(true)
   useEffect(() => {
     if (first.current) { first.current = false; return }
     setModeState('teach')
     restart(topic, 'teach')
-  }, [topic, restart])
+  }, [topic, lang, restart])
 
   const setMode = (m: Mode) => { setModeState(m); restart(topic, m) }
 
@@ -82,7 +87,7 @@ export function useReTeach(topic: TopicKey) {
     // В режимах с кнопками писать не нужно — напоминаем, что делать
     if (mode !== 'teach') {
       setEmotion('wink')
-      push({ who: 'ai', text: mode === 'catch' ? 'В этом режиме нажми на предложение с ошибкой 👆' : 'Выбери один из вариантов ответа под вопросом 👆' })
+      push({ who: 'ai', text: mode === 'catch' ? L.tapSentence : L.pickOption })
       return
     }
 
@@ -107,13 +112,13 @@ export function useReTeach(topic: TopicKey) {
         setEmotion('love')
         setCelebrate((c) => c + 1)
         markTopic(uid, topic, { teach: true }, 10)
-        push({ who: 'ai', text: 'Ура, теперь я понял всю тему! Спасибо 💚 Давай проверим, внимательный ли ты: я перескажу тему с ошибкой.', bonus: '+10', next: 'catch' })
+        push({ who: 'ai', text: L.learned, bonus: '+10', next: 'catch' })
       } else {
         push({ who: 'ai', text: r.text })
       }
     } catch {
       setEmotion('sad')
-      push({ who: 'ai', text: 'Ой, связь с сервером потерялась. Попробуй ещё раз.' })
+      push({ who: 'ai', text: L.netErr })
     } finally {
       setBusy(false)
     }
@@ -149,7 +154,7 @@ export function useReTeach(topic: TopicKey) {
         updateProgress(uid, (p) => ({ ...p, caught: p.caught + 1 }))
         push({ who: 'ai', text: r.text, bonus: `+${r.scoreDelta}` })
         await wait(400)
-        push({ who: 'ai', text: 'А теперь моя очередь спрашивать! Готов ответить на 3 вопроса? 🎤', next: 'quiz' })
+        push({ who: 'ai', text: L.myTurn, next: 'quiz' })
       } else {
         setEmotion(r.emotion)
         push({ who: 'ai', text: r.text })
@@ -176,10 +181,10 @@ export function useReTeach(topic: TopicKey) {
         right.current++
         setEmotion('understood')
         addScore(5)
-        push({ who: 'ai', text: `Верно! ${q.explain}`, bonus: '+5' })
+        push({ who: 'ai', text: fillChat(L.right, { x: q.explain }), bonus: '+5' })
       } else {
         setEmotion('confused')
-        push({ who: 'ai', text: `Хм, не совсем. Правильный ответ: «${q.options[q.answer]}». ${q.explain}` })
+        push({ who: 'ai', text: fillChat(L.wrong, { a: q.options[q.answer], x: q.explain }) })
       }
       await wait(700)
 
@@ -198,10 +203,10 @@ export function useReTeach(topic: TopicKey) {
         setScore((s) => s + 15)
         setEmotion('love')
         setCelebrate((c) => c + 1)
-        push({ who: 'ai', text: `Итог: ${n} из ${total}. Идеально! Тема «${T.name}» пройдена на отлично 🏆`, bonus: '+15' })
+        push({ who: 'ai', text: fillChat(L.perfect, { n, total, t: T.name }), bonus: '+15' })
       } else {
         setEmotion(n > 0 ? 'understood' : 'sad')
-        push({ who: 'ai', text: `Итог: ${n} из ${total}. Неплохо! Повтори тему и попробуй ещё раз — за ответы без ошибок дам третью звезду ⭐`, next: 'quiz' })
+        push({ who: 'ai', text: fillChat(L.good, { n, total }), next: 'quiz' })
       }
     } finally {
       setBusy(false)
@@ -215,19 +220,20 @@ export function useReTeach(topic: TopicKey) {
 }
 
 /** Первые сообщения ИИ при старте шага */
-function greeting(t: TopicKey, m: Mode, id: () => number): Msg[] {
+function greeting(t: TopicKey, m: Mode, id: () => number, lang: string): Msg[] {
   const T = getTopic(t)
+  const L = chatText(lang)
   if (m === 'teach') {
-    return [{ id: id(), who: 'ai', text: `Привет! Я ученик ReTeach 📺 Я ничего не знаю про тему «${T.name}». Объяснишь?` }]
+    return [{ id: id(), who: 'ai', text: fillChat(L.hi, { t: T.name }) }]
   }
   if (m === 'catch') {
     return [
-      { id: id(), who: 'ai', text: 'Я пересказал тему, но где-то ошибся. Нажми на неверное предложение 👇' },
+      { id: id(), who: 'ai', text: L.catchIntro },
       { id: id(), who: 'ai', text: '', lesson: { done: false, marks: {} } },
     ]
   }
   return [
-    { id: id(), who: 'ai', text: `Теперь я задаю вопросы по теме «${T.name}» — посмотрим, что ты запомнил! Вопросов ${T.quiz.length}.` },
+    { id: id(), who: 'ai', text: fillChat(L.quizIntro, { t: T.name, n: T.quiz.length }) },
     { id: id(), who: 'ai', text: T.quiz[0].q, quiz: { qi: 0 } },
   ]
 }
