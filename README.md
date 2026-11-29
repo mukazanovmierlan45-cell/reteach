@@ -1,32 +1,83 @@
-# React + TypeScript + Vite
+# 📺 ReTeach — научи ИИ, пойми сам
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+**ITFest 2026 · секция «Minds and Machines in Rethinking Learning» · тема 4: «Взаимодействие человека и ИИ в обучении»**
 
-Currently, two official plugins are available:
+ReTeach — веб-приложение, в котором школьник становится учителем для ИИ. Робот Ретик из старого телевизора не знает тему: он слушает объяснение ученика, задаёт наивные вопросы и **специально делает правдоподобные ошибки**, которые ученик должен поймать. Кто объясняет — тот понимает.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Проблема
+Генеративный ИИ всегда под рукой, и ученики всё чаще получают от него готовые ответы вместо понимания. Задание выполнено, а знаний нет. Учителю при этом трудно увидеть, что именно ученик не понял.
 
-## React Compiler
+## Решение
+| Шаг | Что происходит | Роль ИИ |
+|---|---|---|
+| 1. Объясни | Ученик голосом или текстом объясняет тему Ретику | ИИ-собеседник задаёт по одному наводящему вопросу и не даёт готовых ответов |
+| 2. Поймай ошибку | Ретик уверенно пересказывает тему с одной правдоподобной ошибкой | ИИ подбирает типичную ошибку школьников; если ученик не заметил — намекает, но не раскрывает |
+| 3. Карта пробелов | Подтемы окрашиваются: серый — не разобрали, жёлтый — сомневается, зелёный — понял | ИИ оценивает каждое объяснение по фактам темы и поясняет «почему» |
+| 4. Отчёт | После урока — оценка понимания, ошибочные представления, вопросы для самопроверки | ИИ-методист составляет отчёт для ученика и учителя, его можно распечатать |
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Метод опирается на эффект обучения через преподавание (*learning by teaching*, «эффект протеже»): объясняя другому, ученик глубже понимает материал. Поиск ошибок ИИ развивает критическое отношение к ответам нейросетей.
 
-## Expanding the Oxlint configuration
+## Этика и данные
+- В ИИ уходит **только текст разговора, тема и класс**. Имя и email не отправляются.
+- Аккаунт, прогресс и отчёты хранятся **только в браузере** (localStorage); в профиле есть кнопка «Удалить все мои данные».
+- На экране разговора всегда видно: «Ретик — ИИ. Он иногда ошибается специально — и случайно тоже. Проверяй его».
+- Просьбы «реши за меня» Ретик вежливо отклоняет и переводит в совместный разбор.
+- Доступность: голосовой ввод и озвучка, крупные субтитры, режим доступности (крупный текст, контраст, без анимаций), навигация с клавиатуры, три языка — қазақша, русский, English.
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
+## Возможности
+- Живой голосовой «видеозвонок» с Ретиком: распознавание речи в браузере, дикторский голос (ElevenLabs или Edge TTS), 12 эмоций на экране ТВ.
+- Курсы по математике и биологии для 1–8 классов, теория, квиз, мини-игры.
+- Онбординг с диагностикой и персональным планом, опыт (XP), серии дней, достижения.
+- **Демо-режим без интернета и без ключа**: локальный «мозг» ведёт разговор, карту пробелов и тоже умеет ошибаться.
+- **Сценарий для защиты:** добавьте `?demo=1` к адресу страницы темы (например, `/app/topic/fracmult?demo=1`) — Ретик пройдёт идеальный диалог: объяснение → вопрос → ошибка → ученик ловит → карта закрашивается → отчёт.
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+## Архитектура
+```mermaid
+flowchart LR
+  U[Ученик: голос / текст] --> B[Браузер: React + Web Speech API]
+  B -- "POST /api/talk (текст диалога, тема)" --> S[Сервер: Vite-плагин server/talk.ts]
+  S -- "JSON-схема: text, emotion, learned, doubt, planted_error, caught_error, reason" --> C[Claude API]
+  B -- "POST /api/report" --> S
+  B -- "POST /api/tts" --> T[server/tts.ts → ElevenLabs / Edge TTS]
+  B -. "нет ключа / нет сети / таймаут 9 с" .-> D[Демо-«мозг» src/lib/brain.ts + src/lib/session.ts]
+  B --> L[(localStorage: прогресс, отчёты)]
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Ключевые файлы:
+- `server/talk.ts` — системный промпт Ретика, оценка понимания, «поймай ошибку», отчёт.
+- `src/hooks/useVoiceChat.ts` — цикл разговора: слушать → думать → говорить, карта пробелов, пойманные ошибки.
+- `src/lib/session.ts` — тексты на трёх языках, демо-ошибки, сценарий защиты, история отчётов.
+- `src/app/VoiceCall.tsx`, `src/app/LessonReport.tsx` — экран разговора и отчёт.
+- `src/data/*` — темы: подтемы, вопросы, пересказы с ошибками, квизы.
+
+## Запуск
+```bash
+npm install
+cp .env.example .env   # вставьте ANTHROPIC_API_KEY (необязательно — без него работает демо-режим)
+npm run dev            # http://localhost:5173
+```
+Сборка: `npm run build`, затем `npm run preview` (API-сервер работает и в preview).
+
+Переменные окружения:
+| Переменная | Зачем |
+|---|---|
+| `ANTHROPIC_API_KEY` | живой разговор через Claude |
+| `CLAUDE_MODEL` | модель, по умолчанию `claude-sonnet-5-5` (быстрее для голоса) |
+| `ELEVENLABS_API_KEY` | дикторский голос (иначе бесплатный Edge TTS) |
+
+## Технологии
+React 19, TypeScript, Vite, Tailwind CSS 4, shadcn/ui, motion, anime.js, three.js (@react-three/fiber), Web Speech API, Anthropic Claude API, ElevenLabs / Microsoft Edge TTS.
+
+## Использование ИИ при разработке (п. 11.3 Положения)
+- **Claude (Anthropic)** — генерация идей, помощь в написании и рефакторинге кода, системные промпты, тексты интерфейса. Весь код проверен и понятен команде.
+- **Claude Code + 21st.dev** — подбор UI-компонентов для лендинга.
+- **Nano Banana** — референсы для персонажа (итоговый дизайн ТВ-робота — наш).
+- В самом продукте ИИ (Claude) — собеседник Ретик и составитель отчёта.
+
+## Команда
+| Роль | Участник |
+|---|---|
+| Капитан, презентация | _имя_ |
+| Фронтенд | _имя_ |
+| ИИ-логика и сервер | _имя_ |
+| Контент, тестирование | _имя_ |

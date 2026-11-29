@@ -2,13 +2,15 @@
 // Большой говорящий телевизор, живые субтитры, микрофон, ввод текстом и кнопка завершения.
 
 import { useEffect, useRef, useState } from 'react'
-import { motion } from 'motion/react'
-import { Check, Keyboard, Hand, Mic, PhoneOff, Send, Sparkles, X } from 'lucide-react'
+import { AnimatePresence, motion } from 'motion/react'
+import { Check, CircleHelp, Keyboard, Hand, Mic, PhoneOff, Search, Send, ShieldAlert, Sparkles, Type, X } from 'lucide-react'
 import { TvAvatar } from '@/components/TvAvatar'
 import type { Topic } from '@/data/topics'
 import { useVoiceChat, type CallStatus } from '@/hooks/useVoiceChat'
 import { useLang } from '@/lib/i18n'
+import { S } from '@/lib/session'
 import { cn } from '@/lib/utils'
+import { LessonReport } from './LessonReport'
 
 /** Индикатор «эквалайзер» в статусе */
 function Bars({ status }: { status: CallStatus }) {
@@ -27,14 +29,19 @@ function Bars({ status }: { status: CallStatus }) {
 }
 
 export function VoiceCall({ topic, onClose }: { topic: Topic; onClose: () => void }) {
-  const { t } = useLang()
+  const { t, lang } = useLang()
   const v = t.voice
+  const s = S[lang]
+  const [big, setBig] = useState(false) // крупные субтитры (доступность)
+  const [why, setWhy] = useState<number | null>(null) // открытое пояснение «Почему?» на карте
+  const [reporting, setReporting] = useState(false) // показан отчёт после урока
   const call = useVoiceChat(topic)
   const [started, setStarted] = useState(false)
   const [typing, setTyping] = useState(!call.canListen)
   const [draft, setDraft] = useState('')
   const [sec, setSec] = useState(0)
   const capRef = useRef<HTMLDivElement>(null)
+  const closeRef = useRef(() => {})
 
   // Таймер звонка
   useEffect(() => {
@@ -45,7 +52,7 @@ export function VoiceCall({ topic, onClose }: { topic: Topic; onClose: () => voi
 
   // Esc — завершить; прокрутка страницы под оверлеем отключена
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close() }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closeRef.current() }
     window.addEventListener('keydown', onKey)
     const prev = document.body.style.overflow
     document.body.style.overflow = 'hidden'
@@ -56,7 +63,14 @@ export function VoiceCall({ topic, onClose }: { topic: Topic; onClose: () => voi
   // Субтитры всегда прокручены к последней реплике
   useEffect(() => { capRef.current?.scrollTo({ top: capRef.current.scrollHeight, behavior: 'smooth' }) }, [call.lines, call.interim])
 
-  const close = () => { call.stop(); onClose() }
+  // Завершить звонок: если ученик успел что-то объяснить — сначала показываем отчёт
+  const said = call.lines.filter((l) => l.who === 'me').length
+  const close = () => {
+    call.stop()
+    if (said >= 2 && !reporting) setReporting(true)
+    else onClose()
+  }
+  closeRef.current = close
   const begin = () => { setStarted(true); call.start() }
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -105,6 +119,15 @@ export function VoiceCall({ topic, onClose }: { topic: Topic; onClose: () => voi
         </button>
       </header>
 
+      {/* Прозрачность: ученик всегда знает, что говорит с ИИ, который может ошибаться */}
+      <div className="relative mx-4 mb-1 flex items-center gap-2 self-center rounded-full bg-[#FFD447]/12 px-4 py-1.5 text-xs text-[#FFD447] sm:text-sm">
+        <ShieldAlert className="size-4 shrink-0" aria-hidden /> {s.banner}
+        {call.scene && <span className="rounded-full bg-white/10 px-2 py-0.5 text-white/60">demo</span>}
+      </div>
+
+      {reporting ? (
+        <LessonReport topic={topic} gaps={call.gaps} caught={call.caughtWhy} make={call.makeReport} onClose={onClose} onAgain={() => setReporting(false)} />
+      ) : (<>
       {/* Центр: робот + субтитры */}
       <div className="relative flex min-h-0 flex-1 flex-col items-center gap-3 px-4 lg:flex-row lg:items-stretch lg:justify-center lg:gap-10 lg:px-10">
         <div className="flex shrink-0 flex-col items-center justify-center lg:w-[46%] lg:max-w-xl">
@@ -118,14 +141,43 @@ export function VoiceCall({ topic, onClose }: { topic: Topic; onClose: () => voi
           >
             <Bars status={call.status} /> {started ? v.status[call.status] : v.title}
           </div>
-          {/* Что робот уже понял */}
-          <div className="mt-3 hidden max-w-md flex-wrap justify-center gap-1.5 sm:flex">
-            {topic.gaps.map((g, i) => (
-              <span key={g} className={cn('inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs transition', call.covered.has(i) ? 'bg-mint/20 text-mint' : 'bg-white/5 text-white/35')}>
-                {call.covered.has(i) && <Check className="size-3" />} {g}
-              </span>
-            ))}
-          </div>
+          {/* Пойманные ошибки робота */}
+          <AnimatePresence mode="popLayout">
+            <motion.p
+              key={call.catchFx}
+              initial={call.catchFx ? { scale: 1.6, opacity: 0 } : false}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{ type: 'spring', stiffness: 300, damping: 14 }}
+              className={cn('mt-2 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold', call.caught ? 'bg-[#FFD447] text-fg' : 'bg-white/5 text-white/40')}
+              aria-live="polite"
+            >
+              <Search className="size-3.5" /> {s.caughtLbl}: {call.caught}{call.catchFx > 0 && ' · +10 XP'}
+            </motion.p>
+          </AnimatePresence>
+          {/* Карта пробелов: серый — не разобрали, жёлтый — сомневается, зелёный — понял. «?» — почему так оценено */}
+          <ul className="mt-3 flex max-w-md flex-wrap justify-center gap-1.5" aria-label="Карта пробелов">
+            {topic.gaps.map((g, i) => {
+              const st = call.gaps[i] ?? 0
+              const reason = call.reasons[i]
+              return (
+                <li key={g} className="relative">
+                  <span className={cn('inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs transition',
+                    st === 2 ? 'bg-mint/20 text-mint' : st === 1 ? 'bg-[#FFD447]/20 text-[#FFD447]' : 'bg-white/5 text-white/35')}>
+                    {st === 2 && <Check className="size-3" />} {g}
+                    <span className="sr-only">— {s.status[st]}</span>
+                    {reason && (
+                      <button onClick={() => setWhy(why === i ? null : i)} className="ml-0.5 rounded-full opacity-70 hover:opacity-100 focus-visible:outline-2" aria-label={`${s.why} ${g}`} aria-expanded={why === i}>
+                        <CircleHelp className="size-3.5" />
+                      </button>
+                    )}
+                  </span>
+                  {why === i && reason && (
+                    <span role="note" className="absolute top-full left-1/2 z-10 mt-1 w-56 -translate-x-1/2 rounded-2xl bg-white px-3 py-2 text-xs text-fg shadow-lg">{reason}</span>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
         </div>
 
         {/* Субтитры */}
@@ -146,7 +198,7 @@ export function VoiceCall({ topic, onClose }: { topic: Topic; onClose: () => voi
                 key={i}
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                className={cn('max-w-[90%] rounded-3xl px-4 py-3 leading-relaxed', l.who === 'ai' ? 'bg-white/[.07] text-lg sm:text-xl' : 'ml-auto bg-mint text-fg')}
+                className={cn('max-w-[90%] rounded-3xl px-4 py-3 leading-relaxed', l.who === 'ai' ? cn('bg-white/[.07]', big ? 'text-2xl sm:text-3xl' : 'text-lg sm:text-xl') : cn('ml-auto bg-mint text-fg', big && 'text-xl'))}
               >
                 <span className={cn('mb-0.5 block text-[11px] font-bold tracking-wide uppercase', l.who === 'ai' ? 'text-mint/80' : 'text-fg/50')}>{l.who === 'ai' ? v.bot : v.you}</span>
                 {l.who === 'ai' ? (<><span>{l.text.slice(0, n)}</span><span className="text-white/35">{l.text.slice(n)}</span></>) : l.text}
@@ -165,8 +217,10 @@ export function VoiceCall({ topic, onClose }: { topic: Topic; onClose: () => voi
         </div>
       </div>
 
+      </>)}
+
       {/* Панель управления */}
-      <footer className="relative flex flex-col items-center gap-3 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-6">
+      {!reporting && <footer className="relative flex flex-col items-center gap-3 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-6">
         {typing && (
           <form onSubmit={submit} className="flex w-full max-w-xl items-center gap-2 rounded-full bg-white/10 p-1.5 pl-5">
             <input
@@ -182,6 +236,15 @@ export function VoiceCall({ topic, onClose }: { topic: Topic; onClose: () => voi
           </form>
         )}
         <div className="flex items-center gap-4">
+          <button
+            onClick={() => setBig((x) => !x)}
+            className={cn('flex size-12 items-center justify-center rounded-full transition', big ? 'bg-white text-fg' : 'bg-white/10 hover:bg-white/20')}
+            aria-label={s.captions}
+            aria-pressed={big}
+            title={s.captions}
+          >
+            <Type className="size-5" />
+          </button>
           <button
             onClick={() => setTyping((x) => !x)}
             className={cn('flex size-12 items-center justify-center rounded-full transition', typing ? 'bg-white text-fg' : 'bg-white/10 hover:bg-white/20')}
@@ -206,7 +269,7 @@ export function VoiceCall({ topic, onClose }: { topic: Topic; onClose: () => voi
             <PhoneOff className="size-5" />
           </button>
         </div>
-      </footer>
+      </footer>}
     </motion.div>
   )
 }

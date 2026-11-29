@@ -1,11 +1,12 @@
 import { Link } from 'react-router'
-import { useSyncExternalStore } from 'react'
-import { LogOut, RotateCcw, Tv, Volume2 } from 'lucide-react'
+import { useState, useSyncExternalStore } from 'react'
+import { Accessibility, LogOut, RotateCcw, ShieldCheck, Trash2, Tv, Volume2 } from 'lucide-react'
 import { Ring } from './AppShell'
 import { TOPIC_LIST } from '@/data/topics'
 import { useAuth } from '@/lib/auth'
 import { useLang, type Lang } from '@/lib/i18n'
 import { achievements, isDone, level, resetProgress, streak, useProgress, XP_PER_LEVEL } from '@/lib/progress'
+import { S, useReports, wipeAllData } from '@/lib/session'
 import { cn } from '@/lib/utils'
 import { getVoicePref, setVoicePref, speak, subscribeVoicePref, type VoicePref } from '@/lib/voice'
 
@@ -20,6 +21,22 @@ export default function Profile() {
   const ach = achievements(p)
   const lvl = level(p.xp)
   const voice = useSyncExternalStore(subscribeVoicePref, getVoicePref)
+  const s = S[lang]
+  const reports = useReports(user?.id)
+  // Режим доступности хранится в браузере и включает класс a11y на <html>
+  const [a11y, setA11y] = useState(() => document.documentElement.classList.contains('a11y'))
+  const toggleA11y = () => {
+    const on = !a11y
+    setA11y(on)
+    document.documentElement.classList.toggle('a11y', on)
+    try { localStorage.setItem('reteach:a11y', on ? '1' : '0') } catch { /* нет хранилища */ }
+  }
+  const wipe = () => {
+    if (!window.confirm(s.wipeAsk)) return
+    wipeAllData()
+    logout()
+    location.href = '/'
+  }
 
   const stats = [
     [t.app.topicsDone, TOPIC_LIST.filter((x) => isDone(p.topics[x.id])).length],
@@ -74,6 +91,38 @@ export default function Profile() {
             )
           })}
         </ul>
+      </section>
+
+      {/* Прогресс по урокам с Ретиком: столбик = оценка понимания в отчёте */}
+      <section className="rounded-3xl bg-white p-5 ring-1 ring-fg/[.06] sm:p-6">
+        <h2 className="mb-4 font-display text-xl font-extrabold">{s.history}</h2>
+        {reports.length ? (
+          <>
+            <div className="flex h-40 items-end gap-2" role="img" aria-label={reports.map((r) => `${r.topic}: ${r.score}`).join(', ')}>
+              {reports.slice(-12).map((r, i) => (
+                <div key={i} className="group flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1">
+                  <span className="text-xs font-bold text-fg/60">{r.score}</span>
+                  <div className="w-full rounded-t-xl bg-mint transition group-hover:bg-[#5ce89a]" style={{ height: `${Math.max(4, r.score)}%` }} title={`${r.topic} · ${new Date(r.date).toLocaleDateString()} · ${s.caughtLbl}: ${r.caught}`} />
+                </div>
+              ))}
+            </div>
+            <p className="mt-2 text-xs text-fg/45">{reports[reports.length - 1].topic} · {s.caughtLbl}: {reports.reduce((a, r) => a + r.caught, 0)}</p>
+          </>
+        ) : <p className="text-sm text-fg/50">{s.noHistory}</p>}
+      </section>
+
+      {/* Прозрачность и данные */}
+      <section className="rounded-3xl bg-white p-5 ring-1 ring-fg/[.06] sm:p-6">
+        <h2 className="mb-3 flex items-center gap-2 font-display text-xl font-extrabold"><ShieldCheck className="size-5 text-[#0e9a57]" /> {s.privacy}</h2>
+        <ul className="space-y-2 text-sm text-fg/70">{s.privacyText.map((x) => <li key={x}>• {x}</li>)}</ul>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button onClick={toggleA11y} aria-pressed={a11y} className={cn('inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition', a11y ? 'bg-fg text-white' : 'bg-soft text-fg/70 hover:text-fg')}>
+            <Accessibility className="size-4" /> {lang === 'en' ? 'Accessibility mode' : lang === 'kz' ? 'Қолжетімділік режимі' : 'Режим доступности'}
+          </button>
+          <button onClick={wipe} className="inline-flex items-center gap-2 rounded-full bg-[#ffe5e5] px-4 py-2 text-sm font-semibold text-[#b42323] hover:bg-[#ffd3d3]">
+            <Trash2 className="size-4" /> {s.wipe}
+          </button>
+        </div>
       </section>
 
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

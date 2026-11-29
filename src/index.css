@@ -253,3 +253,18 @@
 @media (prefers-reduced-motion: reduce) {
   .glow-bg::before, .glow-bg::after, .border-beam::before { animation: none; }
 }
+
+/* Печать отчёта «показать учителю»: печатается только отчёт, на белом фоне */
+@media print {
+  body * { visibility: hidden !important; }
+  #lesson-report, #lesson-report * { visibility: visible !important; color: #111 !important; }
+  #lesson-report { position: absolute; inset: 0; overflow: visible; background: #fff; }
+  #lesson-report .report-card { background: #f4f4f4 !important; break-inside: avoid; }
+  #lesson-report .no-print { display: none !important; }
+}
+
+/* Режим доступности: крупный текст, высокий контраст, без анимаций (класс на <html>) */
+html.a11y { font-size: 118%; }
+html.a11y body { filter: contrast(1.15); }
+html.a11y *, html.a11y *::before, html.a11y *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
+:focus-visible { outline: 3px solid #7CFFB2; outline-offset: 2px; }
